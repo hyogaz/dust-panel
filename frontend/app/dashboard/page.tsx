@@ -133,6 +133,27 @@ function entityModule(entity: Entity): string {
   return entity.module || entity.source || entity.tool || "fonte não informada";
 }
 
+function metaString(entity: Entity, key: string): string {
+  const value = entity.metadata?.[key];
+  return typeof value === "string" ? value : "";
+}
+
+function metaNumber(entity: Entity, key: string): number | null {
+  const value = entity.metadata?.[key];
+  return typeof value === "number" ? value : null;
+}
+
+function metaStringList(entity: Entity, key: string): string[] {
+  const value = entity.metadata?.[key];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function isCompany(entity: Entity): boolean {
+  return entity.type === "company" || entity.type === "company_site";
+}
+
 function metadataPreview(metadata?: Record<string, unknown> | null): string | null {
   if (!metadata || !Object.keys(metadata).length) return null;
   try {
@@ -168,6 +189,7 @@ export default function DashboardPage() {
   const [moduleFilter, setModuleFilter] = useState("all");
   const [severityFilter, setSeverityFilter] = useState("all");
   const [exifFile, setExifFile] = useState<File | null>(null);
+  const [copiedProposal, setCopiedProposal] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const targetType = useMemo(() => detectTargetType(target), [target]);
@@ -213,7 +235,7 @@ export default function DashboardPage() {
   );
   const filteredEntities = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return (scan?.entities || []).filter((entity) => {
+    const filtered = (scan?.entities || []).filter((entity) => {
       if (typeFilter !== "all" && entity.type !== typeFilter) return false;
       if (moduleFilter !== "all" && entityModule(entity) !== moduleFilter) return false;
       if (severityFilter !== "all" && entity.severity !== severityFilter) return false;
@@ -223,6 +245,12 @@ export default function DashboardPage() {
         .join(" ")
         .toLowerCase()
         .includes(needle);
+    });
+    // Empresas primeiro, da maior oportunidade pra menor.
+    return [...filtered].sort((a, b) => {
+      const scoreA = isCompany(a) ? metaNumber(a, "opportunity_score") ?? -1 : -2;
+      const scoreB = isCompany(b) ? metaNumber(b, "opportunity_score") ?? -1 : -2;
+      return scoreB - scoreA;
     });
   }, [moduleFilter, query, scan, severityFilter, typeFilter]);
 
@@ -381,7 +409,7 @@ export default function DashboardPage() {
     setNotice(null);
 
     if (!target.trim()) {
-      setError("Informe um alvo: username, e-mail, domínio, IP, URL, carteira ou telefone (+55…).");
+      setError("Informe um alvo: username, e-mail, domínio, IP, URL, carteira, telefone (+55…) ou empresas: padaria em Campinas.");
       return;
     }
     if (!authorized) {
@@ -698,7 +726,7 @@ export default function DashboardPage() {
                 value={target}
                 onChange={(event) => setTarget(event.target.value)}
                 className="field min-w-0 flex-1 px-5 py-4 font-mono text-base"
-                placeholder="username, e-mail, domínio, IP, URL, carteira ou telefone +55…"
+                placeholder="username, e-mail, domínio, IP, URL, carteira, telefone +55… ou empresas: padaria em Campinas"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -947,6 +975,14 @@ export default function DashboardPage() {
                   <div className="mt-5 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
                     {filteredEntities.map((entity, index) => {
                       const preview = metadataPreview(entity.metadata);
+                      const company = isCompany(entity);
+                      const opportunityScore = metaNumber(entity, "opportunity_score");
+                      const opportunityReasons = metaStringList(entity, "opportunity_reasons");
+                      const companyWebsite = metaString(entity, "website");
+                      const whatsappUrl = metaString(entity, "whatsapp_url");
+                      const mailtoUrl = metaString(entity, "mailto_url");
+                      const proposalDraft = metaString(entity, "proposal_draft");
+                      const cardKey = `${entity.id ?? entity.value}-${index}`;
                       return (
                         <article
                           key={`${entity.id ?? entity.value}-${index}`}
@@ -963,6 +999,11 @@ export default function DashboardPage() {
                             ) : null}
                             {entity.confidence !== null && entity.confidence !== undefined ? (
                               <span className="text-xs text-slate-400">confiança {entity.confidence}</span>
+                            ) : null}
+                            {company && opportunityScore !== null ? (
+                              <span className="rounded-full border border-orange-300/35 bg-orange-400/15 px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.14em] text-orange-200">
+                                oportunidade {opportunityScore}/100
+                              </span>
                             ) : null}
                           </div>
                           <h3 className="mt-3 break-words text-base font-black leading-6 text-white">
@@ -991,7 +1032,83 @@ export default function DashboardPage() {
                               </div>
                             ) : null}
                           </dl>
-                          {entity.url ? (
+                          {company ? (
+                            <div className="mt-4 space-y-3">
+                              {metaString(entity, "address") ? (
+                                <p className="text-sm leading-6 text-slate-300">
+                                  {metaString(entity, "address")}
+                                </p>
+                              ) : null}
+                              {metaString(entity, "phone") || metaString(entity, "email") ? (
+                                <p className="break-words text-sm leading-6 text-slate-400">
+                                  {[metaString(entity, "phone"), metaString(entity, "email")]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </p>
+                              ) : null}
+                              {opportunityReasons.length ? (
+                                <ul className="list-inside list-disc space-y-1 text-sm leading-6 text-orange-100/90">
+                                  {opportunityReasons.map((reason) => (
+                                    <li key={reason}>{reason}</li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                              <div className="flex flex-wrap gap-2">
+                                {companyWebsite ? (
+                                  <a
+                                    href={companyWebsite}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                    className="ghost-button rounded-xl px-3.5 py-2 text-sm font-bold"
+                                  >
+                                    Abrir site ↗
+                                  </a>
+                                ) : (
+                                  <span className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-3.5 py-2 text-sm font-bold text-amber-200">
+                                    Sem site
+                                  </span>
+                                )}
+                                {whatsappUrl ? (
+                                  <a
+                                    href={whatsappUrl}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                    className="rounded-xl border border-emerald-300/30 bg-emerald-400/10 px-3.5 py-2 text-sm font-bold text-emerald-200 hover:bg-emerald-400/15"
+                                  >
+                                    WhatsApp
+                                  </a>
+                                ) : null}
+                                {mailtoUrl ? (
+                                  <a
+                                    href={mailtoUrl}
+                                    className="ghost-button rounded-xl px-3.5 py-2 text-sm font-bold"
+                                  >
+                                    E-mail
+                                  </a>
+                                ) : null}
+                                {proposalDraft ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void navigator.clipboard
+                                        ?.writeText(proposalDraft)
+                                        .then(() => setCopiedProposal(cardKey))
+                                        .catch(() => setCopiedProposal(null));
+                                    }}
+                                    className="ghost-button rounded-xl px-3.5 py-2 text-sm font-bold"
+                                  >
+                                    {copiedProposal === cardKey
+                                      ? "Proposta copiada ✓"
+                                      : "Copiar proposta"}
+                                  </button>
+                                ) : null}
+                              </div>
+                              <p className="text-xs leading-5 text-slate-500">
+                                Rascunho pronto pra revisar — nada é enviado automaticamente.
+                              </p>
+                            </div>
+                          ) : null}
+                          {!company && entity.url ? (
                             <a
                               href={entity.url}
                               target="_blank"
