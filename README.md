@@ -205,7 +205,7 @@ Também ajuste `CORS_ORIGINS` para a origem exata do frontend. Uma alternativa m
 
 ## Módulos e comportamento sem chave
 
-São 38 módulos no total. Categorias previstas:
+São 41 módulos no total. Categorias previstas:
 
 - **Username:** Maigret, Sherlock (`sherlock`), Sherlock — perfil Bellingcat (`sherlock_bellingcat`), Sherlock — perfil Hackers Arise (`sherlock_hackers_arise`), WhatsMyName, GitHub (`github_profile`, sem chave; `GITHUB_TOKEN` opcional só aumenta o rate limit)
 - **E-mail:** Holehe, Have I Been Pwned, Intelligence X, Gravatar, EmailRep
@@ -214,6 +214,7 @@ São 38 módulos no total. Categorias previstas:
 - **Scan/vulnerabilidade:** Nuclei, httpx (probing HTTP ativo autorizado, desligado por padrão), TruffleHog, SpiderFoot
 - **Metadados:** ExifTool
 - **Blockchain:** Blockchair, Etherscan, Blockstream (somente Bitcoin)
+- **Telefone:** PhoneInfoga, Numverify, Twilio Lookup — alvo em formato internacional E.164, ex.: `+55 11 99999-9999` (o `+` é obrigatório; número puro sem `+` continua sendo username)
 
 Os toggles `sherlock`, `sherlock_bellingcat` e `sherlock_hackers_arise` são separados na interface, mas usam a mesma instalação e o mesmo binário do `sherlock-project` oficial no container `workers`. Bellingcat e Hackers Arise são apenas perfis/configurações desse motor; não são ferramentas diferentes nem exigem instalação duplicada. Como os perfis podem encontrar os mesmos perfis públicos, resultados sobrepostos são deduplicados na apresentação/graph.
 
