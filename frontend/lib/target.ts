@@ -8,10 +8,13 @@ const BTC_RE = /^(?:bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,39})$/;
 const USERNAME_RE = /^@?[a-zA-Z0-9._-]{2,64}$/;
 // E.164: "+" obrigatório e 8-15 dígitos; número puro sem "+" é username.
 const PHONE_RE = /^\+[0-9\s().-]{7,}$/;
+// Prospecção: "empresas: padaria em Campinas" (aceita "empresa:").
+const COMPANY_QUERY_RE = /^empresas?\s*:\s*.{2,}?\s+em\s+.{2,}$/i;
 
 export function detectTargetType(raw: string): TargetType {
   const target = raw.trim();
   if (!target) return "unknown";
+  if (COMPANY_QUERY_RE.test(target)) return "company_query";
   if (EMAIL_RE.test(target)) return "email";
   if (IPV4_RE.test(target) || target.includes(":")) {
     // IPv6 é validado de forma definitiva pelo backend; aqui é só o rótulo visual.
@@ -38,6 +41,7 @@ export const TARGET_LABELS: Record<TargetType, string> = {
   url: "URL",
   wallet: "carteira",
   phone: "telefone",
+  company_query: "empresas",
   file: "arquivo",
   unknown: "alvo",
 };

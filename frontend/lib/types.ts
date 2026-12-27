@@ -6,6 +6,7 @@ export type TargetType =
   | "url"
   | "wallet"
   | "phone"
+  | "company_query"
   | "file"
   | "unknown";
 
@@ -90,6 +91,12 @@ export interface MapPoint {
   type?: string;
   country?: string;
   city?: string;
+  url?: string;
+  address?: string;
+  phone?: string;
+  website?: string;
+  category?: string;
+  opportunity_score?: number | null;
 }
 
 export interface GraphNodeInput {
