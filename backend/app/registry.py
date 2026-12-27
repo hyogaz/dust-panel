@@ -87,6 +87,8 @@ MODULES: tuple[ModuleSpec, ...] = (
     ModuleSpec("blockchair", "Blockchair", "blockchain", "Endereço público BTC/ETH", ("wallet",), api_keys=("blockchair",)),
     ModuleSpec("etherscan", "Etherscan", "blockchain", "Endereço público Ethereum", ("wallet",), api_keys=("etherscan",)),
     ModuleSpec("blockstream", "Blockstream", "blockchain", "Saldo e transações de endereço Bitcoin", ("wallet",)),
+    ModuleSpec("osm_companies", "Empresas no mapa (OSM)", "empresa", "Empresas do segmento na cidade via OpenStreetMap, com pin no mapa, contato público e score de oportunidade. Alvo: empresas: padaria em Campinas", ("company_query",)),
+    ModuleSpec("company_website", "Site da empresa", "empresa", "Avalia a home do site das empresas encontradas (HTTPS, celular, velocidade, contato, tecnologia) e gera rascunho de proposta com links de WhatsApp/e-mail. Nada é enviado automaticamente", ("company_query",)),
 )
 
 MODULE_BY_ID = {module.id: module for module in MODULES}

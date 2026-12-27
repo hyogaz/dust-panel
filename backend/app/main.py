@@ -208,6 +208,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "value": entity["value"],
                     "country": entity.get("country", ""),
                     "city": entity.get("city", ""),
+                    "url": entity.get("url", ""),
+                    "address": (entity.get("metadata") or {}).get("address", ""),
+                    "phone": (entity.get("metadata") or {}).get("phone", ""),
+                    "website": (entity.get("metadata") or {}).get("website", ""),
+                    "category": (entity.get("metadata") or {}).get("category", ""),
+                    "opportunity_score": (entity.get("metadata") or {}).get(
+                        "opportunity_score"
+                    ),
                 }
             )
         return points

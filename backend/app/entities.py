@@ -164,6 +164,9 @@ def calculate_score(entities: list[dict[str, Any]]) -> int:
         "transaction": 1,
         "metadata": 1,
         "location": 5,
+        # Prospecção não é exposição do alvo: não pesa no score OPSEC.
+        "company": 0,
+        "company_site": 0,
     }
     severity_weights = {"info": 0, "low": 1, "medium": 4, "high": 9, "critical": 15}
     points = 0.0

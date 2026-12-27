@@ -23,6 +23,11 @@ def cache_key(
     options = ""
     if module == "sherlock_bellingcat" and settings is not None:
         options = f"nsfw={int(settings.sherlock_bellingcat_nsfw)}"
+    elif module in {"osm_companies", "company_website"} and settings is not None:
+        options = (
+            f"radius={settings.company_search_radius_m}"
+            f"&limit={settings.company_search_limit}"
+        )
     elif module == "sherlock_hackers_arise" and settings is not None:
         # Hash only: proxy values may contain credentials and must not be stored.
         options = hashlib.sha256(

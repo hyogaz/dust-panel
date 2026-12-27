@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 import csv
 import hashlib
+import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
 import time
@@ -16,6 +18,13 @@ from urllib.parse import quote, urlparse
 
 import httpx
 
+from .companies import (
+    analyze_homepage,
+    build_overpass_query,
+    company_from_element,
+    company_metadata,
+    is_public_host,
+)
 from .config import Settings
 from .entities import (
     Entity,
@@ -25,7 +34,7 @@ from .entities import (
     redact,
 )
 from .registry import MODULE_BY_ID, binary_path
-from .targets import target_host, target_url
+from .targets import parse_company_query, target_host, target_url
 
 Adapter = Callable[[str, str, Settings], Awaitable[ModuleResult]]
 
@@ -54,6 +63,9 @@ _RATE_LIMITS = {
     "securitytrails": 1.0,
     "numverify": 1.0,
     "twilio_lookup": 1.0,
+    # Política do Nominatim: no máximo 1 req/s.
+    "nominatim": 1.0,
+    "overpass": 2.0,
 }
 _rate_locks: dict[str, asyncio.Lock] = {}
 _rate_last: dict[str, float] = {}
@@ -1850,6 +1862,259 @@ async def twilio_lookup_adapter(target: str, target_type: str, settings: Setting
     ], settings)
 
 
+# ---------------------------------------------------------------------------
+# Empresas (prospecção): OpenStreetMap + avaliação do site
+# ---------------------------------------------------------------------------
+
+# Cache curto em memória: osm_companies e company_website rodam no mesmo scan
+# e reaproveitam a mesma busca OSM em vez de consultar Nominatim/Overpass 2x.
+_company_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_company_cache_lock = asyncio.Lock()
+_COMPANY_CACHE_TTL = 3600.0
+_COMPANY_SITE_LIMIT = 20
+
+
+async def _search_companies(
+    target: str, settings: Settings
+) -> list[dict[str, Any]] | ModuleResult:
+    parsed = parse_company_query(target)
+    if not parsed:
+        return _skipped("use o formato: empresas: <segmento> em <cidade>")
+    segment, city = parsed
+    cache_key = (
+        f"{segment.lower()}|{city.lower()}|"
+        f"{settings.company_search_radius_m}|{settings.company_search_limit}"
+    )
+    async with _company_cache_lock:
+        cached = _company_cache.get(cache_key)
+        if cached and time.monotonic() - cached[0] < _COMPANY_CACHE_TTL:
+            return [dict(company) for company in cached[1]]
+
+    query_city = city if "brasil" in city.lower() else f"{city}, Brasil"
+    status, data = await _http_json(
+        "nominatim",
+        settings,
+        "GET",
+        "https://nominatim.openstreetmap.org/search",
+        headers={"Accept-Language": "pt-BR"},
+        params={"q": query_city, "format": "jsonv2", "limit": 1},
+    )
+    if status != 200:
+        return _http_error("nominatim", status)
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        return _failed(f"cidade não encontrada no OpenStreetMap: {city}")
+    try:
+        lat = float(data[0]["lat"])
+        lng = float(data[0]["lon"])
+    except (KeyError, TypeError, ValueError):
+        return _failed(f"cidade não encontrada no OpenStreetMap: {city}")
+
+    overpass_query = build_overpass_query(
+        segment,
+        lat,
+        lng,
+        settings.company_search_radius_m,
+        settings.company_search_limit,
+    )
+    status, data = await _http_json(
+        "overpass",
+        settings,
+        "POST",
+        "https://overpass-api.de/api/interpreter",
+        form_body={"data": overpass_query},
+    )
+    if status != 200:
+        return _http_error("overpass", status)
+    elements = data.get("elements", []) if isinstance(data, dict) else []
+    companies: list[dict[str, Any]] = []
+    seen: set[tuple[str, Any]] = set()
+    for element in elements if isinstance(elements, list) else []:
+        if not isinstance(element, dict):
+            continue
+        company = company_from_element(element)
+        if not company:
+            continue
+        key = (str(company["osm_type"]), company["osm_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        companies.append(company)
+    async with _company_cache_lock:
+        _company_cache[cache_key] = (time.monotonic(), companies)
+    return [dict(company) for company in companies]
+
+
+def _company_entity(
+    company: dict[str, Any],
+    *,
+    segment: str,
+    city: str,
+    site: dict[str, Any] | None = None,
+    evaluated: bool = False,
+) -> Entity:
+    metadata = company_metadata(
+        company, segment=segment, city=city, site=site, evaluated=evaluated
+    )
+    return Entity(
+        type="company",
+        value=f"{company['name']} ({company['osm_type']}/{company['osm_id']})",
+        label=str(company["name"]),
+        url=str(company.get("website") or company.get("osm_url") or ""),
+        confidence=0.9,
+        relation="company_found",
+        metadata=metadata,
+        lat=float(company["lat"]),
+        lng=float(company["lng"]),
+        city=city,
+    )
+
+
+def _sort_by_opportunity(entities: list[Entity]) -> list[Entity]:
+    return sorted(
+        entities,
+        key=lambda entity: -int(entity.metadata.get("opportunity_score") or 0),
+    )
+
+
+async def osm_companies_adapter(
+    target: str, target_type: str, settings: Settings
+) -> ModuleResult:
+    parsed = parse_company_query(target)
+    if not parsed:
+        return _skipped("use o formato: empresas: <segmento> em <cidade>")
+    segment, city = parsed
+    companies = await _search_companies(target, settings)
+    if isinstance(companies, ModuleResult):
+        return companies
+    entities = [
+        _company_entity(company, segment=segment, city=city)
+        for company in companies
+    ]
+    return _completed(_sort_by_opportunity(entities), settings)
+
+
+async def _host_resolves_public(hostname: str) -> bool:
+    if not is_public_host(hostname):
+        return False
+    try:
+        infos = await asyncio.wait_for(
+            asyncio.to_thread(
+                socket.getaddrinfo, hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM
+            ),
+            timeout=5,
+        )
+    except (OSError, UnicodeError, TimeoutError):
+        return False
+    addresses = {str(info[4][0]) for info in infos}
+    if not addresses:
+        return False
+    for address in addresses:
+        try:
+            if not ipaddress.ip_address(address).is_global:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+async def _fetch_company_homepage(
+    website: str, settings: Settings
+) -> dict[str, Any]:
+    """Busca só a home, com validação de host público a cada redirect."""
+    url = website
+    timeout = min(float(settings.http_timeout_seconds), 10.0)
+    started = time.monotonic()
+    for _ in range(4):
+        parsed = urlparse(url)
+        hostname = parsed.hostname or ""
+        if parsed.scheme not in {"http", "https"} or not await _host_resolves_public(
+            hostname
+        ):
+            return {"website_error": "host não público ou inválido"}
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout,
+                follow_redirects=False,
+                trust_env=False,
+                proxy=settings.http_proxy_url or None,
+                verify=settings.http_ca_bundle or True,
+            ) as client, client.stream(
+                "GET",
+                url,
+                headers={
+                    "User-Agent": "DustPanel/0.1 private-osint",
+                    "Accept": "text/html,application/xhtml+xml",
+                    "Accept-Language": "pt-BR",
+                },
+            ) as response:
+                if response.status_code in {301, 302, 303, 307, 308}:
+                    location = response.headers.get("location", "")
+                    if not location:
+                        break
+                    url = str(httpx.URL(url).join(location))
+                    continue
+                body = b""
+                async for chunk in response.aiter_bytes():
+                    body += chunk
+                    if len(body) >= 512 * 1024:
+                        break
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                page = body.decode(
+                    response.encoding or "utf-8", errors="replace"
+                )
+                site = analyze_homepage(page, url)
+                site.update(
+                    {
+                        "website_status": response.status_code,
+                        "website_https": urlparse(url).scheme == "https",
+                        "website_response_ms": elapsed_ms,
+                        "website_size_bytes": len(body),
+                    }
+                )
+                if response.status_code >= 400:
+                    site["website_error"] = f"HTTP {response.status_code}"
+                return site
+        except httpx.HTTPError as exc:
+            return {
+                "website_error": f"não respondeu ({type(exc).__name__})",
+                "website_https": urlparse(url).scheme == "https",
+                "website_response_ms": int((time.monotonic() - started) * 1000),
+            }
+    return {"website_error": "redirects demais"}
+
+
+async def company_website_adapter(
+    target: str, target_type: str, settings: Settings
+) -> ModuleResult:
+    parsed = parse_company_query(target)
+    if not parsed:
+        return _skipped("use o formato: empresas: <segmento> em <cidade>")
+    segment, city = parsed
+    companies = await _search_companies(target, settings)
+    if isinstance(companies, ModuleResult):
+        return companies
+
+    semaphore = asyncio.Semaphore(5)
+
+    async def evaluate(company: dict[str, Any]) -> Entity:
+        website = str(company.get("website") or "")
+        if not website:
+            return _company_entity(company, segment=segment, city=city)
+        async with semaphore:
+            site = await _fetch_company_homepage(website, settings)
+        return _company_entity(
+            company, segment=segment, city=city, site=site, evaluated=True
+        )
+
+    with_site = [c for c in companies if c.get("website")][:_COMPANY_SITE_LIMIT]
+    evaluated_ids = {(c["osm_type"], c["osm_id"]) for c in with_site}
+    entities = list(await asyncio.gather(*(evaluate(c) for c in with_site)))
+    for company in companies:
+        if (company["osm_type"], company["osm_id"]) not in evaluated_ids:
+            entities.append(_company_entity(company, segment=segment, city=city))
+    return _completed(_sort_by_opportunity(entities), settings)
+
+
 ADAPTERS: dict[str, Adapter] = {
     "maigret": maigret_adapter,
     "sherlock": sherlock_adapter,
@@ -1892,4 +2157,6 @@ ADAPTERS: dict[str, Adapter] = {
     "phoneinfoga": phoneinfoga_adapter,
     "numverify": numverify_adapter,
     "twilio_lookup": twilio_lookup_adapter,
+    "osm_companies": osm_companies_adapter,
+    "company_website": company_website_adapter,
 }

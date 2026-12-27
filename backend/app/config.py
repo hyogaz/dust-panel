@@ -52,6 +52,8 @@ class Settings:
     sherlock_hackers_arise_timeout_seconds: int = 30
     sherlock_proxy: str = ""
     sherlock_sites: tuple[str, ...] = ()
+    company_search_radius_m: int = 5000
+    company_search_limit: int = 50
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -154,6 +156,12 @@ class Settings:
                 site.strip()
                 for site in os.getenv("SHERLOCK_SITES", "").split(",")
                 if site.strip()
+            ),
+            company_search_radius_m=max(
+                500, min(50_000, _as_int(os.getenv("COMPANY_SEARCH_RADIUS_M"), 5000))
+            ),
+            company_search_limit=max(
+                1, min(100, _as_int(os.getenv("COMPANY_SEARCH_LIMIT"), 50))
             ),
         )
 
