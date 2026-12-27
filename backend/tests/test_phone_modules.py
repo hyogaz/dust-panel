@@ -23,7 +23,7 @@ def make_settings(**overrides: object) -> Settings:
 def test_phone_modules_registered() -> None:
     assert PHONE_MODULES <= set(MODULE_BY_ID)
     assert set(adapters.ADAPTERS) == set(MODULE_BY_ID)
-    assert len(MODULE_BY_ID) == 41
+    assert len(MODULE_BY_ID) == 43
     for module_id in PHONE_MODULES:
         spec = MODULE_BY_ID[module_id]
         assert spec.category == "phone"

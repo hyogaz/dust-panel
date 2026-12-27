@@ -24,7 +24,7 @@ def make_settings(**overrides: object) -> Settings:
 def test_new_modules_registered_with_adapters() -> None:
     assert NEW_MODULES <= set(MODULE_BY_ID)
     assert set(adapters.ADAPTERS) == set(MODULE_BY_ID)
-    assert len(MODULE_BY_ID) == 41
+    assert len(MODULE_BY_ID) == 43
     # GitHub works without a token; the token only raises the rate limit.
     assert MODULE_BY_ID["github_profile"].api_keys == ()
     assert MODULE_BY_ID["httpx"].active is True

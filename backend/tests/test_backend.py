@@ -388,6 +388,7 @@ def test_all_expected_modules_registered() -> None:
         "otx", "greynoise", "ipinfo", "nuclei", "httpx",
         "trufflehog", "spiderfoot", "exiftool", "blockchair", "etherscan",
         "blockstream", "phoneinfoga", "numverify", "twilio_lookup",
+        "osm_companies", "company_website",
     }
     assert set(MODULE_BY_ID) == expected
-    assert len(MODULE_BY_ID) == 41
+    assert len(MODULE_BY_ID) == 43
