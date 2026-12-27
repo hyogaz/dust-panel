@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 # Ferramentas Go: Subfinder, Nuclei e TruffleHog
 # ---------------------------------------------------------------------------
-FROM golang:1.24-bookworm AS go-tools
+FROM golang:1.26-bookworm AS go-tools
 
 ARG SUBFINDER_VERSION=latest
 ARG NUCLEI_VERSION=latest
