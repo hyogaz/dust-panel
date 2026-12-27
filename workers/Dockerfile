@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
-# Ferramentas Go: Subfinder, Nuclei, TruffleHog, Assetfinder, Amass, gau, httpx
+# Ferramentas Go: Subfinder, Nuclei, TruffleHog, Assetfinder, Amass, gau, httpx, PhoneInfoga
 # ---------------------------------------------------------------------------
-FROM golang:1.27-bookworm AS go-tools
+FROM golang:1.26-bookworm AS go-tools
 
 ARG SUBFINDER_VERSION=latest
 ARG NUCLEI_VERSION=latest
@@ -13,6 +13,8 @@ ARG ASSETFINDER_VERSION=v0.1.1
 ARG AMASS_VERSION=v4.2.0
 ARG GAU_VERSION=v2.2.4
 ARG HTTPX_VERSION=v1.13.1
+# PhoneInfoga v2.11.0 é a última release upstream (projeto sem manutenção ativa).
+ARG PHONEINFOGA_VERSION=v2.11.0
 
 ENV CGO_ENABLED=0 \
     GOFLAGS=-buildvcs=false \
@@ -26,6 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go install "github.com/owasp-amass/amass/v4/cmd/amass@${AMASS_VERSION}" && \
     go install "github.com/lc/gau/v2/cmd/gau@${GAU_VERSION}" && \
     go install "github.com/projectdiscovery/httpx/cmd/httpx@${HTTPX_VERSION}" && \
+    go install "github.com/sundowndev/phoneinfoga/v2@${PHONEINFOGA_VERSION}" && \
     git clone --depth 1 --branch "${TRUFFLEHOG_VERSION}" https://github.com/trufflesecurity/trufflehog.git /tmp/trufflehog && cd /tmp/trufflehog && go build -o /go/bin/trufflehog .
 
 # ---------------------------------------------------------------------------
@@ -119,6 +122,7 @@ COPY --from=go-tools /go/bin/assetfinder /usr/local/bin/assetfinder
 COPY --from=go-tools /go/bin/amass /usr/local/bin/amass
 COPY --from=go-tools /go/bin/gau /usr/local/bin/gau
 COPY --from=go-tools /go/bin/httpx /usr/local/bin/httpx
+COPY --from=go-tools /go/bin/phoneinfoga /usr/local/bin/phoneinfoga
 
 COPY --from=python-tools /opt/venvs /opt/venvs
 COPY --from=python-tools /opt/theHarvester /opt/theHarvester
@@ -146,7 +150,7 @@ WORKDIR /home/app
 USER app
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
-  CMD ["/bin/sh", "-c", "test -w /data && command -v maigret >/dev/null && command -v sherlock >/dev/null && command -v holehe >/dev/null && command -v theHarvester >/dev/null && command -v subfinder >/dev/null && command -v photon >/dev/null && command -v nuclei >/dev/null && command -v trufflehog >/dev/null && command -v spiderfoot >/dev/null && command -v exiftool >/dev/null && command -v assetfinder >/dev/null && command -v amass >/dev/null && command -v gau >/dev/null && command -v httpx >/dev/null"]
+  CMD ["/bin/sh", "-c", "test -w /data && command -v maigret >/dev/null && command -v sherlock >/dev/null && command -v holehe >/dev/null && command -v theHarvester >/dev/null && command -v subfinder >/dev/null && command -v photon >/dev/null && command -v nuclei >/dev/null && command -v trufflehog >/dev/null && command -v spiderfoot >/dev/null && command -v exiftool >/dev/null && command -v assetfinder >/dev/null && command -v amass >/dev/null && command -v gau >/dev/null && command -v httpx >/dev/null && command -v phoneinfoga >/dev/null"]
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python", "-m", "app.worker"]
