@@ -380,9 +380,14 @@ def test_worker_processes_queued_scan(tmp_path: Path) -> None:
 def test_all_expected_modules_registered() -> None:
     expected = {
         "maigret", "sherlock", "sherlock_bellingcat", "sherlock_hackers_arise",
-        "whatsmyname", "holehe",
-        "hibp", "intelx", "theharvester", "subfinder", "crtsh", "urlscan",
-        "photon", "shodan", "censys", "abuseipdb", "virustotal", "nuclei",
+        "whatsmyname", "github_profile", "holehe",
+        "hibp", "intelx", "gravatar", "emailrep", "theharvester", "subfinder",
+        "crtsh", "certspotter", "securitytrails", "assetfinder", "amass",
+        "wayback", "gau", "urlscan",
+        "photon", "shodan", "censys", "abuseipdb", "virustotal", "urlhaus",
+        "otx", "greynoise", "ipinfo", "nuclei", "httpx",
         "trufflehog", "spiderfoot", "exiftool", "blockchair", "etherscan",
+        "blockstream",
     }
     assert set(MODULE_BY_ID) == expected
+    assert len(MODULE_BY_ID) == 38
