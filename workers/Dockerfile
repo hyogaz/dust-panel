@@ -130,7 +130,7 @@ WORKDIR /home/app
 USER app
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
-  CMD-SHELL test -w /data && command -v maigret >/dev/null && command -v sherlock >/dev/null && command -v holehe >/dev/null && command -v theHarvester >/dev/null && command -v subfinder >/dev/null && command -v photon >/dev/null && command -v nuclei >/dev/null && command -v trufflehog >/dev/null && command -v spiderfoot >/dev/null && command -v exiftool >/dev/null
+  CMD ["/bin/sh", "-c", "test -w /data && command -v maigret >/dev/null && command -v sherlock >/dev/null && command -v holehe >/dev/null && command -v theHarvester >/dev/null && command -v subfinder >/dev/null && command -v photon >/dev/null && command -v nuclei >/dev/null && command -v trufflehog >/dev/null && command -v spiderfoot >/dev/null && command -v exiftool >/dev/null"]
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python", "-m", "app.worker"]
