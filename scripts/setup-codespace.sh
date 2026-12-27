@@ -77,7 +77,7 @@ for key in values:
 
 lines = [
     "# Gerado localmente no Codespace. Nunca commite este arquivo.",
-    *[f"{key}={values[key]}" for key in order],
+    *[f"{key}={values[key].replace(chr(36)*2,chr(36)).replace(chr(36),chr(36)*2) if key==chr(65)+"PP_PASSWORD_HASH" else values[key]}" for key in order],
     "",
 ]
 env_path.write_text("\n".join(lines), encoding="utf-8")
