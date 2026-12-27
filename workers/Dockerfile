@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go install "github.com/owasp-amass/amass/v4/cmd/amass@${AMASS_VERSION}" && \
     go install "github.com/lc/gau/v2/cmd/gau@${GAU_VERSION}" && \
     go install "github.com/projectdiscovery/httpx/cmd/httpx@${HTTPX_VERSION}" && \
-    go install "github.com/sundowndev/phoneinfoga/v2@${PHONEINFOGA_VERSION}" && \
+    git clone --depth 1 --branch "$PHONEINFOGA_VERSION" https://github.com/sundowndev/phoneinfoga.git /tmp/phoneinfoga && mkdir -p /tmp/phoneinfoga/web/client/dist && touch /tmp/phoneinfoga/web/client/dist/index.html && cd /tmp/phoneinfoga && go build -o /go/bin/phoneinfoga . && cd / && \
     git clone --depth 1 --branch "${TRUFFLEHOG_VERSION}" https://github.com/trufflesecurity/trufflehog.git /tmp/trufflehog && cd /tmp/trufflehog && go build -o /go/bin/trufflehog .
 
 # ---------------------------------------------------------------------------
