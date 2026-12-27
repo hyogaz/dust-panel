@@ -18,6 +18,8 @@ const TYPE_COLORS: Record<string, string> = {
   breach: "#fb7185",
   file: "#e2e8f0",
   location: "#facc15",
+  company: "#fb923c",
+  company_site: "#fb923c",
 };
 
 function escapeHtml(value: unknown): string {
@@ -36,6 +38,7 @@ function pinSymbol(type?: string): string {
   if (normalized.includes("domain")) return "D";
   if (normalized.includes("wallet")) return "◈";
   if (normalized.includes("vuln") || normalized.includes("breach")) return "!";
+  if (normalized.includes("company")) return "E";
   return "IP";
 }
 
@@ -86,9 +89,19 @@ export default function Map({ points }: { points: MapPoint[] }) {
           popupAnchor: [0, -24],
         });
         const title = point.label || point.value || point.ip || "Resultado geolocalizado";
+        const isCompany = type.includes("company");
         const rows = [
           ["IP", point.ip],
-          ["Valor", point.value && point.value !== point.ip ? point.value : undefined],
+          ["Valor", !isCompany && point.value && point.value !== point.ip ? point.value : undefined],
+          ["Endereço", point.address],
+          ["Telefone", point.phone],
+          ["Categoria", point.category],
+          [
+            "Oportunidade",
+            point.opportunity_score !== null && point.opportunity_score !== undefined
+              ? `${point.opportunity_score}/100`
+              : undefined,
+          ],
           ["ASN", point.asn],
           ["Local", [point.city, point.country].filter(Boolean).join(", ") || undefined],
           ["Ferramenta", point.tool || point.module],
@@ -101,10 +114,16 @@ export default function Map({ points }: { points: MapPoint[] }) {
               `<div style="display:flex;justify-content:space-between;gap:18px"><span style="color:#7dd3fc">${escapeHtml(label)}</span><strong style="text-align:right;word-break:break-word">${escapeHtml(value)}</strong></div>`,
           )
           .join("");
+        const siteLink =
+          point.website && /^https?:\/\//i.test(point.website)
+            ? `<div style="margin-top:8px"><a href="${escapeHtml(point.website)}" target="_blank" rel="noreferrer noopener" style="color:#38bdf8;font-weight:800">Abrir site ↗</a></div>`
+            : isCompany
+              ? `<div style="margin-top:8px;color:#fbbf24;font-weight:700">Sem site cadastrado</div>`
+              : "";
 
         L.marker([point.lat, point.lng], { icon })
           .bindPopup(
-            `<div style="min-width:220px"><div style="font-size:15px;font-weight:800;margin-bottom:8px;word-break:break-word">${escapeHtml(title)}</div>${rows}</div>`,
+            `<div style="min-width:220px"><div style="font-size:15px;font-weight:800;margin-bottom:8px;word-break:break-word">${escapeHtml(title)}</div>${rows}${siteLink}</div>`,
           )
           .addTo(layer);
         bounds.push([point.lat, point.lng]);
@@ -141,7 +160,7 @@ export default function Map({ points }: { points: MapPoint[] }) {
       <div ref={containerRef} className="h-[560px] min-h-[420px] w-full" />
       {!points.length ? (
         <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl border border-ice-300/15 bg-navy-950/88 px-4 py-3 text-sm text-slate-300 shadow-frost backdrop-blur">
-          Nenhum IP geolocalizado neste scan ainda. Ative a geolocalização e execute módulos de domínio/IP.
+          Nenhum pin neste scan ainda. Geolocalize IPs ou busque empresas com “empresas: padaria em Campinas”.
         </div>
       ) : (
         <div className="pointer-events-none absolute left-4 top-4 rounded-full border border-ice-300/20 bg-navy-950/85 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-ice-200 backdrop-blur">
