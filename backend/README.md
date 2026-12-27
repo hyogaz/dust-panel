@@ -54,17 +54,19 @@ Para desenvolvimento sem worker, use `EXECUTION_MODE=inline`.
 - `GET /api/scans/{id}/graph` — `{nodes, edges}`.
 - `POST /api/exif` — multipart com `file` e `authorized=true`.
 
-Todo scan exige `authorized=true`. Nuclei/Photon só rodam com
+Todo scan exige `authorized=true`. Nuclei/Photon/httpx só rodam com
 `active_authorized=true` **e** `ALLOW_ACTIVE_SCAN=true`; caso contrário ficam
 `skipped` sem interromper os demais módulos.
 
 ## Módulos e chaves
 
-Módulos: Maigret, Sherlock, Sherlock — perfil Bellingcat,
-Sherlock — perfil Hackers Arise, WhatsMyName, Holehe,
-Have I Been Pwned, Intelligence X, theHarvester, Subfinder, crt.sh, urlscan.io,
-Photon, Shodan, Censys, AbuseIPDB, VirusTotal, Nuclei, TruffleHog, SpiderFoot,
-ExifTool, Blockchair e Etherscan.
+São 38 módulos: Maigret, Sherlock, Sherlock — perfil Bellingcat,
+Sherlock — perfil Hackers Arise, WhatsMyName, GitHub, Holehe,
+Have I Been Pwned, Intelligence X, Gravatar, EmailRep, theHarvester, Subfinder,
+crt.sh, Cert Spotter, SecurityTrails, Assetfinder, Amass, Wayback Machine, gau,
+urlscan.io, Photon, Shodan, Censys, AbuseIPDB, VirusTotal, URLhaus,
+AlienVault OTX, GreyNoise, IPinfo, Nuclei, httpx, TruffleHog, SpiderFoot,
+ExifTool, Blockchair, Etherscan e Blockstream.
 
 Chaves opcionais por ambiente:
 
@@ -80,6 +82,12 @@ ABUSEIPDB_API_KEY=
 VIRUSTOTAL_API_KEY=
 BLOCKCHAIR_API_KEY=
 ETHERSCAN_API_KEY=
+EMAILREP_API_KEY=
+OTX_API_KEY=
+GREYNOISE_API_KEY=
+IPINFO_API_KEY=
+SECURITYTRAILS_API_KEY=
+# Opcional (só rate limit do módulo GitHub): GITHUB_TOKEN=
 ```
 
 Sem a chave necessária, o módulo retorna `status="skipped"` e
