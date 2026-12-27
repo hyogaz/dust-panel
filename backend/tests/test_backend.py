@@ -387,7 +387,7 @@ def test_all_expected_modules_registered() -> None:
         "photon", "shodan", "censys", "abuseipdb", "virustotal", "urlhaus",
         "otx", "greynoise", "ipinfo", "nuclei", "httpx",
         "trufflehog", "spiderfoot", "exiftool", "blockchair", "etherscan",
-        "blockstream",
+        "blockstream", "phoneinfoga", "numverify", "twilio_lookup",
     }
     assert set(MODULE_BY_ID) == expected
-    assert len(MODULE_BY_ID) == 38
+    assert len(MODULE_BY_ID) == 41
