@@ -71,7 +71,7 @@ RUN git clone --depth 1 https://github.com/laramies/theHarvester.git /opt/theHar
     git clone --depth 1 https://github.com/smicallef/spiderfoot.git /opt/spiderfoot && \
     python -m venv /opt/venvs/spiderfoot && \
     /opt/venvs/spiderfoot/bin/pip install --upgrade pip && \
-    /opt/venvs/spiderfoot/bin/pip install -r /opt/spiderfoot/requirements.txt
+    /opt/venvs/spiderfoot/bin/pip install "lxml>=6" && grep -vi ^lxml /opt/spiderfoot/requirements.txt > /tmp/sf-req.txt && /opt/venvs/spiderfoot/bin/pip install -r /tmp/sf-req.txt
 
 # ---------------------------------------------------------------------------
 # Runtime enxuto, non-root
