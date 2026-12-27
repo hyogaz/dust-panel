@@ -1,13 +1,18 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
-# Ferramentas Go: Subfinder, Nuclei e TruffleHog
+# Ferramentas Go: Subfinder, Nuclei, TruffleHog, Assetfinder, Amass, gau, httpx
 # ---------------------------------------------------------------------------
 FROM golang:1.26-bookworm AS go-tools
 
 ARG SUBFINDER_VERSION=latest
 ARG NUCLEI_VERSION=latest
 ARG TRUFFLEHOG_VERSION=v3.101.0
+ARG ASSETFINDER_VERSION=v0.1.1
+# Amass v4 (a v5 mudou a CLI para engine + comandos de leitura).
+ARG AMASS_VERSION=v4.2.0
+ARG GAU_VERSION=v2.2.4
+ARG HTTPX_VERSION=v1.13.1
 
 ENV CGO_ENABLED=0 \
     GOFLAGS=-buildvcs=false \
@@ -17,6 +22,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go install "github.com/projectdiscovery/subfinder/v2/cmd/subfinder@${SUBFINDER_VERSION}" && \
     go install "github.com/projectdiscovery/nuclei/v3/cmd/nuclei@${NUCLEI_VERSION}" && \
+    go install "github.com/tomnomnom/assetfinder@${ASSETFINDER_VERSION}" && \
+    go install "github.com/owasp-amass/amass/v4/cmd/amass@${AMASS_VERSION}" && \
+    go install "github.com/lc/gau/v2/cmd/gau@${GAU_VERSION}" && \
+    go install "github.com/projectdiscovery/httpx/cmd/httpx@${HTTPX_VERSION}" && \
     git clone --depth 1 --branch "${TRUFFLEHOG_VERSION}" https://github.com/trufflesecurity/trufflehog.git /tmp/trufflehog && cd /tmp/trufflehog && go build -o /go/bin/trufflehog .
 
 # ---------------------------------------------------------------------------
@@ -106,6 +115,10 @@ RUN apt-get update && \
 COPY --from=go-tools /go/bin/subfinder /usr/local/bin/subfinder
 COPY --from=go-tools /go/bin/nuclei /usr/local/bin/nuclei
 COPY --from=go-tools /go/bin/trufflehog /usr/local/bin/trufflehog
+COPY --from=go-tools /go/bin/assetfinder /usr/local/bin/assetfinder
+COPY --from=go-tools /go/bin/amass /usr/local/bin/amass
+COPY --from=go-tools /go/bin/gau /usr/local/bin/gau
+COPY --from=go-tools /go/bin/httpx /usr/local/bin/httpx
 
 COPY --from=python-tools /opt/venvs /opt/venvs
 COPY --from=python-tools /opt/theHarvester /opt/theHarvester
@@ -115,7 +128,10 @@ COPY --from=python-tools /opt/spiderfoot /opt/spiderfoot
 # Código do worker. O contexto de build é a raiz do repositório.
 COPY backend /app/backend
 
-RUN ln -s /opt/venvs/maigret/bin/maigret /usr/local/bin/maigret && \
+# O script `httpx` da lib Python (venv do backend, primeiro no PATH) sombrearia
+# o httpx do ProjectDiscovery; a lib continua importável, só o CLI sai.
+RUN rm -f /opt/venvs/backend/bin/httpx && \
+    ln -s /opt/venvs/maigret/bin/maigret /usr/local/bin/maigret && \
     ln -s /opt/venvs/sherlock/bin/sherlock /usr/local/bin/sherlock && \
     ln -s /opt/venvs/holehe/bin/holehe /usr/local/bin/holehe && \
     ln -s /opt/venvs/theharvester/bin/theHarvester /usr/local/bin/theHarvester && \
@@ -130,7 +146,7 @@ WORKDIR /home/app
 USER app
 
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
-  CMD ["/bin/sh", "-c", "test -w /data && command -v maigret >/dev/null && command -v sherlock >/dev/null && command -v holehe >/dev/null && command -v theHarvester >/dev/null && command -v subfinder >/dev/null && command -v photon >/dev/null && command -v nuclei >/dev/null && command -v trufflehog >/dev/null && command -v spiderfoot >/dev/null && command -v exiftool >/dev/null"]
+  CMD ["/bin/sh", "-c", "test -w /data && command -v maigret >/dev/null && command -v sherlock >/dev/null && command -v holehe >/dev/null && command -v theHarvester >/dev/null && command -v subfinder >/dev/null && command -v photon >/dev/null && command -v nuclei >/dev/null && command -v trufflehog >/dev/null && command -v spiderfoot >/dev/null && command -v exiftool >/dev/null && command -v assetfinder >/dev/null && command -v amass >/dev/null && command -v gau >/dev/null && command -v httpx >/dev/null"]
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python", "-m", "app.worker"]
