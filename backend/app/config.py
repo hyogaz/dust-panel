@@ -67,6 +67,13 @@ class Settings:
             "virustotal": "VIRUSTOTAL_API_KEY",
             "blockchair": "BLOCKCHAIR_API_KEY",
             "etherscan": "ETHERSCAN_API_KEY",
+            "emailrep": "EMAILREP_API_KEY",
+            "otx": "OTX_API_KEY",
+            "greynoise": "GREYNOISE_API_KEY",
+            "ipinfo": "IPINFO_API_KEY",
+            "securitytrails": "SECURITYTRAILS_API_KEY",
+            # Opcional: só aumenta o rate limit do módulo github_profile.
+            "github": "GITHUB_TOKEN",
         }
         binary_names = {
             "maigret": "MAIGRET_BIN",
@@ -81,6 +88,10 @@ class Settings:
             "trufflehog": "TRUFFLEHOG_BIN",
             "spiderfoot": "SPIDERFOOT_BIN",
             "exiftool": "EXIFTOOL_BIN",
+            "assetfinder": "ASSETFINDER_BIN",
+            "amass": "AMASS_BIN",
+            "gau": "GAU_BIN",
+            "httpx": "HTTPX_BIN",
         }
         origins = tuple(
             origin.strip()

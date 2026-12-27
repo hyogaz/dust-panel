@@ -41,6 +41,17 @@ _RATE_LIMITS = {
     "blockchair": 1.0,
     "etherscan": 0.25,
     "crtsh": 1.0,
+    "wayback": 1.0,
+    "github_profile": 1.0,
+    "gravatar": 1.0,
+    "blockstream": 1.0,
+    "urlhaus": 1.0,
+    "certspotter": 2.0,
+    "emailrep": 1.0,
+    "otx": 1.0,
+    "greynoise": 1.0,
+    "ipinfo": 1.0,
+    "securitytrails": 1.0,
 }
 _rate_locks: dict[str, asyncio.Lock] = {}
 _rate_last: dict[str, float] = {}
@@ -87,6 +98,7 @@ async def _http_json(
     headers: dict[str, str] | None = None,
     params: dict[str, Any] | None = None,
     json_body: dict[str, Any] | None = None,
+    form_body: dict[str, Any] | None = None,
     auth: tuple[str, str] | None = None,
 ) -> tuple[int, Any]:
     await _rate_limit(module)
@@ -106,6 +118,7 @@ async def _http_json(
             headers=request_headers,
             params=params,
             json=json_body,
+            data=form_body,
             auth=auth,
         )
     if not response.content:
@@ -1098,6 +1111,621 @@ async def etherscan_adapter(target: str, target_type: str, settings: Settings) -
     return _completed(entities, settings)
 
 
+def _safe_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _str_list(value: Any, limit: int = 20) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item)[:200] for item in value[:limit] if item not in (None, "")]
+
+
+async def wayback_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    query = f"*.{target}" if target_type == "domain" else target
+    status, data = await _http_json(
+        "wayback", settings, "GET", "https://web.archive.org/cdx/search/cdx",
+        params={
+            "url": query,
+            "output": "json",
+            "limit": 100,
+            "collapse": "urlkey",
+            "fl": "timestamp,original,statuscode,mimetype",
+        },
+    )
+    if status != 200:
+        return _http_error("wayback", status)
+    entities: list[Entity] = []
+    rows = data if isinstance(data, list) else []
+    for row in rows:
+        # CDX returns a header row followed by [timestamp, original, ...] rows.
+        if not isinstance(row, list) or len(row) < 2 or row[0] == "timestamp":
+            continue
+        timestamp = str(row[0])
+        original = str(row[1])
+        if not original.startswith(("http://", "https://")):
+            continue
+        entities.append(
+            Entity(
+                type="url", value=original, label=original, url=original,
+                confidence=0.9, relation="archived_snapshot",
+                metadata={
+                    "timestamp": timestamp,
+                    "status_code": str(row[2]) if len(row) > 2 else "",
+                    "mimetype": str(row[3]) if len(row) > 3 else "",
+                    "archive_url": f"https://web.archive.org/web/{timestamp}/{original}",
+                },
+            )
+        )
+        if len(entities) >= 100:
+            break
+    return _completed(entities, settings)
+
+
+async def github_profile_adapter(
+    target: str, target_type: str, settings: Settings
+) -> ModuleResult:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    # Optional token only raises the rate limit; the module works without it.
+    token = settings.api_key("github")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    base = f"https://api.github.com/users/{quote(target, safe='')}"
+    status, data = await _http_json("github_profile", settings, "GET", base, headers=headers)
+    if status == 404:
+        return _completed([], settings)
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("github_profile", status)
+    login = str(data.get("login") or target)
+    profile_url = str(data.get("html_url") or f"https://github.com/{login}")
+    entities = [
+        Entity(
+            type="profile", value=profile_url,
+            label=str(data.get("name") or login), url=profile_url,
+            confidence=0.95, relation="profile_found",
+            metadata={
+                "username": login,
+                "account_type": data.get("type", ""),
+                "company": data.get("company") or "",
+                "location": data.get("location") or "",
+                "blog": data.get("blog") or "",
+                "bio": str(data.get("bio") or "")[:500],
+                "public_repos": data.get("public_repos"),
+                "followers": data.get("followers"),
+                "following": data.get("following"),
+                "created_at": data.get("created_at", ""),
+            },
+        )
+    ]
+    status, orgs = await _http_json(
+        "github_profile", settings, "GET", f"{base}/orgs", headers=headers
+    )
+    if status == 200 and isinstance(orgs, list):
+        for org in orgs[:50]:
+            if not isinstance(org, dict) or not org.get("login"):
+                continue
+            org_login = str(org["login"])
+            org_url = str(org.get("html_url") or f"https://github.com/{org_login}")
+            entities.append(
+                Entity(type="org", value=org_login, label=org_login, url=org_url,
+                       confidence=0.9, relation="member_of",
+                       metadata={"description": str(org.get("description") or "")[:500]})
+            )
+    status, repos = await _http_json(
+        "github_profile", settings, "GET", f"{base}/repos", headers=headers,
+        params={"sort": "updated", "per_page": 10, "type": "owner"},
+    )
+    if status == 200 and isinstance(repos, list):
+        for repo in repos[:10]:
+            if not isinstance(repo, dict) or not repo.get("full_name"):
+                continue
+            repo_url = str(repo.get("html_url") or "")
+            entities.append(
+                Entity(
+                    type="repository", value=str(repo["full_name"]),
+                    label=str(repo.get("name") or repo["full_name"]), url=repo_url,
+                    confidence=0.9, relation="owns_repository",
+                    metadata={
+                        "description": str(repo.get("description") or "")[:500],
+                        "language": repo.get("language") or "",
+                        "stars": repo.get("stargazers_count"),
+                        "forks": repo.get("forks_count"),
+                        "is_fork": bool(repo.get("fork")),
+                        "updated_at": repo.get("updated_at", ""),
+                    },
+                )
+            )
+    return _completed(entities, settings)
+
+
+async def gravatar_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    email_hash = hashlib.sha256(target.strip().lower().encode()).hexdigest()
+    status, data = await _http_json(
+        "gravatar", settings, "GET", f"https://gravatar.com/{email_hash}.json"
+    )
+    if status == 404:
+        return _completed([], settings)
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("gravatar", status)
+    entries = data.get("entry")
+    entry = entries[0] if isinstance(entries, list) and entries else {}
+    if not isinstance(entry, dict) or not entry:
+        return _completed([], settings)
+    username = str(entry.get("preferredUsername") or "")
+    profile_url = str(entry.get("profileUrl") or f"https://gravatar.com/{username}")
+    entities = [
+        Entity(
+            type="profile", value=profile_url,
+            label=str(entry.get("displayName") or username or "Gravatar"),
+            url=profile_url, confidence=0.9, relation="profile_found",
+            metadata={
+                "username": username,
+                "location": entry.get("currentLocation") or "",
+                "about": str(entry.get("aboutMe") or "")[:500],
+                "avatar_url": entry.get("thumbnailUrl") or "",
+            },
+        )
+    ]
+    accounts = entry.get("accounts")
+    for account in accounts if isinstance(accounts, list) else []:
+        if not isinstance(account, dict) or not account.get("url"):
+            continue
+        account_url = str(account["url"])
+        entities.append(
+            Entity(
+                type="account", value=account_url,
+                label=str(account.get("shortname") or account_url), url=account_url,
+                confidence=0.85, relation="linked_account",
+                metadata={
+                    "service": account.get("shortname", ""),
+                    "username": account.get("username", ""),
+                    "verified": bool(account.get("verified")),
+                },
+            )
+        )
+    return _completed(entities, settings)
+
+
+async def blockstream_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if target.startswith("0x"):
+        return _skipped("requires a Bitcoin address (Ethereum not supported)")
+    status, data = await _http_json(
+        "blockstream", settings, "GET",
+        f"https://blockstream.info/api/address/{quote(target, safe='')}",
+    )
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("blockstream", status)
+    chain_stats = data.get("chain_stats") or {}
+    mempool_stats = data.get("mempool_stats") or {}
+    funded = _safe_int(chain_stats.get("funded_txo_sum")) or 0
+    spent = _safe_int(chain_stats.get("spent_txo_sum")) or 0
+    balance_sats = funded - spent
+    return _completed([
+        Entity(
+            type="wallet", value=target, confidence=0.95, relation="public_address",
+            metadata={
+                "chain": "bitcoin",
+                "balance_sats": balance_sats,
+                "balance_btc": balance_sats / 100_000_000,
+                "received_sats": funded,
+                "spent_sats": spent,
+                "transaction_count": chain_stats.get("tx_count"),
+                "mempool_transaction_count": mempool_stats.get("tx_count"),
+            },
+        )
+    ], settings)
+
+
+async def urlhaus_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if target_type == "url":
+        endpoint, form = "url", {"url": target}
+    else:
+        endpoint, form = "host", {"host": target}
+    status, data = await _http_json(
+        "urlhaus", settings, "POST",
+        f"https://urlhaus-api.abuse.ch/v1/{endpoint}/", form_body=form,
+    )
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("urlhaus", status)
+    if data.get("query_status") in {"no_results", "invalid_host", "invalid_url"}:
+        return _completed([], settings)
+    entities: list[Entity] = []
+    rows = data.get("urls")
+    if isinstance(rows, list):
+        for row in rows[:100]:
+            if not isinstance(row, dict) or not row.get("url"):
+                continue
+            malicious_url = str(row["url"])
+            entities.append(
+                Entity(
+                    type="url", value=malicious_url, label=malicious_url,
+                    url=malicious_url, confidence=0.95, severity="high",
+                    relation="malicious_url_listed",
+                    metadata={
+                        "threat": row.get("threat", ""),
+                        "url_status": row.get("url_status", ""),
+                        "tags": _str_list(row.get("tags")),
+                        "date_added": row.get("date_added", ""),
+                        "reporter": row.get("reporter", ""),
+                    },
+                )
+            )
+    elif data.get("url"):
+        # Single-URL lookup shape.
+        malicious_url = str(data["url"])
+        entities.append(
+            Entity(
+                type="url", value=malicious_url, label=malicious_url,
+                url=malicious_url, confidence=0.95, severity="high",
+                relation="malicious_url_listed",
+                metadata={
+                    "threat": data.get("threat", ""),
+                    "url_status": data.get("url_status", ""),
+                    "tags": _str_list(data.get("tags")),
+                    "date_added": data.get("date_added", ""),
+                    "host": data.get("host", ""),
+                },
+            )
+        )
+    return _completed(entities, settings)
+
+
+async def certspotter_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    status, data = await _http_json(
+        "certspotter", settings, "GET", "https://api.certspotter.com/v1/issuances",
+        params={"domain": target, "include_subdomains": "true", "expand": "dns_names"},
+    )
+    if status != 200:
+        return _http_error("certspotter", status)
+    entities: list[Entity] = []
+    for issuance in data if isinstance(data, list) else []:
+        if not isinstance(issuance, dict):
+            continue
+        issuer = issuance.get("issuer") or {}
+        for name in _str_list(issuance.get("dns_names"), limit=100):
+            host = name.strip().lstrip("*.").lower()
+            if host == target or host.endswith(f".{target}"):
+                entities.append(
+                    Entity(
+                        type="subdomain", value=host, confidence=0.9,
+                        relation="certificate_for",
+                        metadata={
+                            "issuer": issuer.get("name", "") if isinstance(issuer, dict) else "",
+                            "not_before": issuance.get("not_before", ""),
+                            "not_after": issuance.get("not_after", ""),
+                        },
+                    )
+                )
+    return _completed(entities, settings)
+
+
+async def emailrep_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if _missing_key("emailrep", settings):
+        return _skipped("no API key")
+    status, data = await _http_json(
+        "emailrep", settings, "GET",
+        f"https://emailrep.io/{quote(target, safe='')}",
+        headers={"Key": settings.api_key("emailrep")},
+    )
+    if status == 404:
+        return _completed([], settings)
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("emailrep", status)
+    details = data.get("details") or {}
+    if not isinstance(details, dict):
+        details = {}
+    reputation = str(data.get("reputation") or "").lower()
+    suspicious = bool(data.get("suspicious"))
+    severity = "high" if suspicious or reputation == "low" else "info"
+    # Reputation flags only; leaked content is never requested or stored.
+    return _completed([
+        Entity(
+            type="email", value=target, confidence=0.9, severity=severity,
+            relation="reputation_checked",
+            metadata={
+                "reputation": reputation,
+                "suspicious": suspicious,
+                "references": data.get("references"),
+                "blacklisted": bool(details.get("blacklisted")),
+                "malicious_activity": bool(details.get("malicious_activity")),
+                "credentials_leaked": bool(details.get("credentials_leaked")),
+                "data_breach": bool(details.get("data_breach")),
+                "domain_exists": bool(details.get("domain_exists")),
+                "domain_reputation": details.get("domain_reputation", ""),
+                "new_domain": bool(details.get("new_domain")),
+                "spam": bool(details.get("spam")),
+                "free_provider": bool(details.get("free_provider")),
+                "profiles": _str_list(details.get("profiles")),
+            },
+        )
+    ], settings)
+
+
+async def otx_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if _missing_key("otx", settings):
+        return _skipped("no API key")
+    indicator_type = {"domain": "domain", "url": "url"}.get(target_type)
+    if indicator_type is None:
+        indicator_type = "IPv6" if ":" in target else "IPv4"
+    status, data = await _http_json(
+        "otx", settings, "GET",
+        "https://otx.alienvault.com/api/v1/indicators/"
+        f"{indicator_type}/{quote(target, safe='')}/general",
+        headers={"X-OTX-API-KEY": settings.api_key("otx")},
+    )
+    if status == 404:
+        return _completed([], settings)
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("otx", status)
+    pulse_info = data.get("pulse_info") or {}
+    pulses = pulse_info.get("pulses") if isinstance(pulse_info, dict) else []
+    pulse_count = _safe_int(pulse_info.get("count")) if isinstance(pulse_info, dict) else None
+    if pulse_count is None:
+        pulse_count = len(pulses) if isinstance(pulses, list) else 0
+    entity_type = {"domain": "domain", "ip": "ip", "url": "url"}[target_type]
+    entities = [
+        Entity(
+            type=entity_type, value=target,
+            url=target if target_type == "url" else "",
+            confidence=0.9, severity="high" if pulse_count else "info",
+            relation="reputation_checked",
+            metadata={
+                "pulse_count": pulse_count,
+                "reputation": data.get("reputation"),
+                "indicator_type": data.get("type", indicator_type),
+            },
+        )
+    ]
+    for pulse in pulses[:20] if isinstance(pulses, list) else []:
+        if not isinstance(pulse, dict) or not pulse.get("name"):
+            continue
+        entities.append(
+            Entity(
+                type="pulse", value=str(pulse["name"])[:200],
+                label=str(pulse["name"])[:200], confidence=0.85,
+                severity="medium", relation="reported_in_pulse",
+                metadata={
+                    "description": str(pulse.get("description") or "")[:500],
+                    "tags": _str_list(pulse.get("tags")),
+                    "adversary": pulse.get("adversary") or "",
+                    "created": pulse.get("created", ""),
+                    "modified": pulse.get("modified", ""),
+                },
+            )
+        )
+    return _completed(entities, settings)
+
+
+async def greynoise_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if _missing_key("greynoise", settings):
+        return _skipped("no API key")
+    status, data = await _http_json(
+        "greynoise", settings, "GET",
+        f"https://api.greynoise.io/v3/community/{quote(target, safe='')}",
+        headers={"key": settings.api_key("greynoise")},
+    )
+    if status == 404:
+        return _completed([], settings)
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("greynoise", status)
+    classification = str(data.get("classification") or "unknown").lower()
+    severity = {
+        "malicious": "high",
+        "suspicious": "medium",
+    }.get(classification, "info")
+    return _completed([
+        Entity(
+            type="ip", value=target, confidence=0.9, severity=severity,
+            relation="reputation_checked",
+            metadata={
+                "classification": classification,
+                "noise": bool(data.get("noise")),
+                "riot": bool(data.get("riot")),
+                "name": data.get("name") or "",
+                "last_seen": data.get("last_seen") or "",
+                "message": str(data.get("message") or "")[:200],
+            },
+        )
+    ], settings)
+
+
+async def ipinfo_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if _missing_key("ipinfo", settings):
+        return _skipped("no API key")
+    status, data = await _http_json(
+        "ipinfo", settings, "GET",
+        f"https://ipinfo.io/{quote(target, safe='')}/json",
+        params={"token": settings.api_key("ipinfo")},
+    )
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("ipinfo", status)
+    asn = ""
+    org = str(data.get("org") or "")
+    asn_info = data.get("asn")
+    if isinstance(asn_info, dict) and asn_info.get("asn"):
+        asn = str(asn_info["asn"])
+    elif org.startswith("AS"):
+        asn = org.split(" ", 1)[0]
+    lat = lng = None
+    loc = str(data.get("loc") or "")
+    if "," in loc:
+        try:
+            lat_text, lng_text = loc.split(",", 1)
+            lat, lng = float(lat_text), float(lng_text)
+        except ValueError:
+            lat = lng = None
+    privacy = data.get("privacy")
+    return _completed([
+        Entity(
+            type="ip", value=target, confidence=0.95, relation="geolocated",
+            metadata={
+                "hostname": data.get("hostname") or "",
+                "org": org,
+                "region": data.get("region") or "",
+                "timezone": data.get("timezone") or "",
+                "bogon": bool(data.get("bogon")),
+                "privacy": {
+                    key: bool(privacy.get(key))
+                    for key in ("vpn", "proxy", "tor", "relay", "hosting")
+                } if isinstance(privacy, dict) else {},
+            },
+            lat=lat, lng=lng, asn=asn,
+            country=str(data.get("country") or ""),
+            city=str(data.get("city") or ""),
+        )
+    ], settings)
+
+
+async def securitytrails_adapter(
+    target: str, target_type: str, settings: Settings
+) -> ModuleResult:
+    if _missing_key("securitytrails", settings):
+        return _skipped("no API key")
+    status, data = await _http_json(
+        "securitytrails", settings, "GET",
+        f"https://api.securitytrails.com/v1/domain/{quote(target, safe='')}/subdomains",
+        headers={"APIKEY": settings.api_key("securitytrails")},
+        params={"children_only": "false", "include_inactive": "false"},
+    )
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("securitytrails", status)
+    entities: list[Entity] = []
+    for label in _str_list(data.get("subdomains"), limit=500):
+        host = label.strip().lower().rstrip(".")
+        if not host:
+            continue
+        if host != target and not host.endswith(f".{target}"):
+            host = f"{host}.{target}"
+        entities.append(
+            Entity(type="subdomain", value=host, confidence=0.9,
+                   relation="subdomain_of", metadata={"source": "securitytrails"})
+        )
+    return _completed(entities, settings)
+
+
+def _subdomain_entities(hosts: list[str], target: str, confidence: float) -> list[Entity]:
+    entities: list[Entity] = []
+    for host in hosts:
+        clean = host.strip().strip(".").lower()
+        if clean == target or clean.endswith(f".{target}"):
+            entities.append(
+                Entity(type="subdomain", value=clean, confidence=confidence,
+                       relation="subdomain_of")
+            )
+    return entities
+
+
+async def assetfinder_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    binary = _cli_or_skip("assetfinder", settings)
+    if isinstance(binary, ModuleResult):
+        return binary
+    code, stdout, _stderr = await _run_cli(
+        "assetfinder", settings, [binary, "--subs-only", target]
+    )
+    entities = _subdomain_entities(stdout.splitlines(), target, 0.85)
+    if code != 0 and not entities:
+        return _failed(f"assetfinder exited with code {code}")
+    return _completed(entities, settings)
+
+
+async def amass_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    binary = _cli_or_skip("amass", settings)
+    if isinstance(binary, ModuleResult):
+        return binary
+    # Passive only: no DNS brute force or active probing of the target.
+    code, stdout, _stderr = await _run_cli(
+        "amass", settings,
+        [binary, "enum", "-passive", "-silent", "-d", target, "-timeout", "5"],
+    )
+    hosts = re.findall(
+        r"\b(?:[a-z0-9-]+\.)+" + re.escape(target) + r"\b", stdout, flags=re.IGNORECASE
+    )
+    hosts.append(target)
+    entities = _subdomain_entities(hosts, target, 0.85)
+    if code != 0 and not entities:
+        return _failed(f"amass exited with code {code}")
+    return _completed(entities, settings)
+
+
+async def gau_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    binary = _cli_or_skip("gau", settings)
+    if isinstance(binary, ModuleResult):
+        return binary
+    host = target_host(target, target_type)
+    if not host:
+        return _skipped("requires a domain or URL target")
+    command = [binary, "--threads", "5"]
+    if target_type == "domain":
+        command.append("--subs")
+    command.append(host)
+    code, stdout, _stderr = await _run_cli("gau", settings, command)
+    entities: list[Entity] = []
+    for line in stdout.splitlines()[:1000]:
+        url = line.strip()
+        if url.startswith(("http://", "https://")):
+            entities.append(
+                Entity(type="url", value=url, label=url, url=url, confidence=0.8,
+                       relation="archived_url", metadata={"host": host})
+            )
+    if code != 0 and not entities:
+        return _failed(f"gau exited with code {code}")
+    return _completed(entities, settings)
+
+
+async def httpx_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    binary = _cli_or_skip("httpx", settings)
+    if isinstance(binary, ModuleResult):
+        return binary
+    url = target_url(target, target_type)
+    code, stdout, _stderr = await _run_cli(
+        "httpx", settings,
+        [binary, "-u", url, "-json", "-silent", "-status-code", "-title",
+         "-tech-detect", "-web-server", "-ip", "-timeout", "10", "-retries", "0",
+         "-no-color"],
+    )
+    entities: list[Entity] = []
+    for line in stdout.splitlines():
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict):
+            continue
+        probed_url = str(item.get("url") or url)
+        status_code = _safe_int(item.get("status_code") or item.get("status-code"))
+        entities.append(
+            Entity(
+                type="url", value=probed_url,
+                label=str(item.get("title") or probed_url)[:200], url=probed_url,
+                confidence=0.9, relation="http_probed",
+                metadata={
+                    "status_code": status_code,
+                    "title": str(item.get("title") or "")[:500],
+                    "technologies": _str_list(item.get("technologies") or item.get("tech")),
+                    "webserver": item.get("webserver") or item.get("web-server") or "",
+                    "content_length": _safe_int(item.get("content_length")),
+                    "scheme": item.get("scheme", ""),
+                },
+            )
+        )
+        host_ip = str(item.get("host") or "")
+        if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", host_ip):
+            entities.append(
+                Entity(type="ip", value=host_ip, confidence=0.9,
+                       relation="resolves_to",
+                       metadata={"hostname": target_host(target, target_type)})
+            )
+    if code != 0 and not entities:
+        return _failed(f"httpx exited with code {code}")
+    return _completed(entities, settings)
+
+
 async def exiftool_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
     return _skipped("requires file upload")
 
@@ -1126,4 +1754,19 @@ ADAPTERS: dict[str, Adapter] = {
     "exiftool": exiftool_adapter,
     "blockchair": blockchair_adapter,
     "etherscan": etherscan_adapter,
+    "wayback": wayback_adapter,
+    "github_profile": github_profile_adapter,
+    "gravatar": gravatar_adapter,
+    "blockstream": blockstream_adapter,
+    "urlhaus": urlhaus_adapter,
+    "certspotter": certspotter_adapter,
+    "emailrep": emailrep_adapter,
+    "otx": otx_adapter,
+    "greynoise": greynoise_adapter,
+    "ipinfo": ipinfo_adapter,
+    "securitytrails": securitytrails_adapter,
+    "assetfinder": assetfinder_adapter,
+    "amass": amass_adapter,
+    "gau": gau_adapter,
+    "httpx": httpx_adapter,
 }
