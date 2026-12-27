@@ -205,7 +205,7 @@ Também ajuste `CORS_ORIGINS` para a origem exata do frontend. Uma alternativa m
 
 ## Módulos e comportamento sem chave
 
-São 41 módulos no total. Categorias previstas:
+São 43 módulos no total. Categorias previstas:
 
 - **Username:** Maigret, Sherlock (`sherlock`), Sherlock — perfil Bellingcat (`sherlock_bellingcat`), Sherlock — perfil Hackers Arise (`sherlock_hackers_arise`), WhatsMyName, GitHub (`github_profile`, sem chave; `GITHUB_TOKEN` opcional só aumenta o rate limit)
 - **E-mail:** Holehe, Have I Been Pwned, Intelligence X, Gravatar, EmailRep
@@ -215,6 +215,7 @@ São 41 módulos no total. Categorias previstas:
 - **Metadados:** ExifTool
 - **Blockchain:** Blockchair, Etherscan, Blockstream (somente Bitcoin)
 - **Telefone:** PhoneInfoga, Numverify, Twilio Lookup — alvo em formato internacional E.164, ex.: `+55 11 99999-9999` (o `+` é obrigatório; número puro sem `+` continua sendo username)
+- **Empresa:** Empresas no mapa (OSM) e Site da empresa — alvo no formato `empresas: padaria em Campinas` (aceita `empresa:`). Busca empresas do segmento na cidade no OpenStreetMap (Nominatim + Overpass, sem chave), mostra pin no mapa com endereço/telefone/site públicos, avalia a home do site (HTTPS, celular, velocidade, contato, tecnologia), calcula score de oportunidade (sem site = maior) e gera rascunho de proposta com links de WhatsApp/e-mail prontos pra revisar. **Nada é enviado automaticamente.** Raio e limite ajustáveis com `COMPANY_SEARCH_RADIUS_M` (padrão 5000) e `COMPANY_SEARCH_LIMIT` (padrão 50). O OpenStreetMap pode ter poucas empresas cadastradas em algumas cidades.
 
 Os toggles `sherlock`, `sherlock_bellingcat` e `sherlock_hackers_arise` são separados na interface, mas usam a mesma instalação e o mesmo binário do `sherlock-project` oficial no container `workers`. Bellingcat e Hackers Arise são apenas perfis/configurações desse motor; não são ferramentas diferentes nem exigem instalação duplicada. Como os perfis podem encontrar os mesmos perfis públicos, resultados sobrepostos são deduplicados na apresentação/graph.
 
