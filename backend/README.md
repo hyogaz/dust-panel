@@ -60,7 +60,7 @@ Todo scan exige `authorized=true`. Nuclei/Photon/httpx só rodam com
 
 ## Módulos e chaves
 
-São 41 módulos: Maigret, Sherlock, Sherlock — perfil Bellingcat,
+São 43 módulos: Maigret, Sherlock, Sherlock — perfil Bellingcat,
 Sherlock — perfil Hackers Arise, WhatsMyName, GitHub, Holehe,
 Have I Been Pwned, Intelligence X, Gravatar, EmailRep, theHarvester, Subfinder,
 crt.sh, Cert Spotter, SecurityTrails, Assetfinder, Amass, Wayback Machine, gau,
@@ -68,7 +68,14 @@ urlscan.io, Photon, Shodan, Censys, AbuseIPDB, VirusTotal, URLhaus,
 AlienVault OTX, GreyNoise, IPinfo, Nuclei, httpx, TruffleHog, SpiderFoot,
 ExifTool, Blockchair, Etherscan, Blockstream, PhoneInfoga, Numverify e
 Twilio Lookup (categoria `phone`; alvo E.164 com `+` obrigatório, ex.:
-`+55 11 99999-9999` — número puro sem `+` continua username).
+`+55 11 99999-9999` — número puro sem `+` continua username), Empresas no
+mapa/OSM (`osm_companies`) e Site da empresa (`company_website`), categoria
+`empresa`, alvo `company_query` no formato `empresas: <segmento> em <cidade>`
+(ex.: `empresas: padaria em Campinas`). Sem chave: Nominatim (1 req/s) +
+Overpass, entidades `company` com lat/lng pro mapa, score de oportunidade,
+rascunho de proposta e links wa.me/mailto — nada é enviado automaticamente.
+Envs: `COMPANY_SEARCH_RADIUS_M` (padrão 5000) e `COMPANY_SEARCH_LIMIT`
+(padrão 50).
 
 Chaves opcionais por ambiente:
 
