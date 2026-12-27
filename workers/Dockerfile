@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 # Ferramentas Go: Subfinder, Nuclei, TruffleHog, Assetfinder, Amass, gau, httpx
 # ---------------------------------------------------------------------------
-FROM golang:1.26-bookworm AS go-tools
+FROM golang:1.27-bookworm AS go-tools
 
 ARG SUBFINDER_VERSION=latest
 ARG NUCLEI_VERSION=latest
