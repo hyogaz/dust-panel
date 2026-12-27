@@ -60,13 +60,15 @@ Todo scan exige `authorized=true`. Nuclei/Photon/httpx só rodam com
 
 ## Módulos e chaves
 
-São 38 módulos: Maigret, Sherlock, Sherlock — perfil Bellingcat,
+São 41 módulos: Maigret, Sherlock, Sherlock — perfil Bellingcat,
 Sherlock — perfil Hackers Arise, WhatsMyName, GitHub, Holehe,
 Have I Been Pwned, Intelligence X, Gravatar, EmailRep, theHarvester, Subfinder,
 crt.sh, Cert Spotter, SecurityTrails, Assetfinder, Amass, Wayback Machine, gau,
 urlscan.io, Photon, Shodan, Censys, AbuseIPDB, VirusTotal, URLhaus,
 AlienVault OTX, GreyNoise, IPinfo, Nuclei, httpx, TruffleHog, SpiderFoot,
-ExifTool, Blockchair, Etherscan e Blockstream.
+ExifTool, Blockchair, Etherscan, Blockstream, PhoneInfoga, Numverify e
+Twilio Lookup (categoria `phone`; alvo E.164 com `+` obrigatório, ex.:
+`+55 11 99999-9999` — número puro sem `+` continua username).
 
 Chaves opcionais por ambiente:
 
@@ -87,6 +89,9 @@ OTX_API_KEY=
 GREYNOISE_API_KEY=
 IPINFO_API_KEY=
 SECURITYTRAILS_API_KEY=
+NUMVERIFY_API_KEY=
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
 # Opcional (só rate limit do módulo GitHub): GITHUB_TOKEN=
 ```
 
