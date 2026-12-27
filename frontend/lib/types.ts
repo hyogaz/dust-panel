@@ -5,6 +5,7 @@ export type TargetType =
   | "ip"
   | "url"
   | "wallet"
+  | "phone"
   | "file"
   | "unknown";
 

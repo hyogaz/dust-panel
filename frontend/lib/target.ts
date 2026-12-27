@@ -6,6 +6,8 @@ const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 const ETH_RE = /^0x[a-fA-F0-9]{40}$/;
 const BTC_RE = /^(?:bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,39})$/;
 const USERNAME_RE = /^@?[a-zA-Z0-9._-]{2,64}$/;
+// E.164: "+" obrigatório e 8-15 dígitos; número puro sem "+" é username.
+const PHONE_RE = /^\+[0-9\s().-]{7,}$/;
 
 export function detectTargetType(raw: string): TargetType {
   const target = raw.trim();
@@ -18,6 +20,12 @@ export function detectTargetType(raw: string): TargetType {
   if (ETH_RE.test(target) || BTC_RE.test(target)) return "wallet";
   if (/^https?:\/\//i.test(target)) return "url";
   if (DOMAIN_RE.test(target)) return "domain";
+  if (PHONE_RE.test(target)) {
+    const digits = target.replace(/\D/g, "");
+    if (digits.length >= 8 && digits.length <= 15 && !digits.startsWith("0")) {
+      return "phone";
+    }
+  }
   if (USERNAME_RE.test(target)) return "username";
   return "unknown";
 }
@@ -29,6 +37,7 @@ export const TARGET_LABELS: Record<TargetType, string> = {
   ip: "IP",
   url: "URL",
   wallet: "carteira",
+  phone: "telefone",
   file: "arquivo",
   unknown: "alvo",
 };
