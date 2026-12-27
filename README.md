@@ -23,9 +23,10 @@ web (Next.js) ----> api (FastAPI :8000) ----> SQLite (/data/osint.db)
                          +------ workers ----------+
                                   |
                                   +-- Maigret, Sherlock, Holehe,
-                                      theHarvester, Subfinder, Photon,
-                                      Nuclei, TruffleHog, SpiderFoot,
-                                      ExifTool e APIs externas opcionais
+                                      theHarvester, Subfinder, Assetfinder,
+                                      Amass, gau, Photon, Nuclei, httpx,
+                                      TruffleHog, SpiderFoot, ExifTool
+                                      e APIs externas opcionais
 ```
 
 Serviços do `docker-compose.yml`:
@@ -138,6 +139,12 @@ Isso não deve quebrar o scan nem impedir os outros módulos de continuar.
 | urlscan.io | `URLSCAN_API_KEY` |
 | Have I Been Pwned | `HIBP_API_KEY` |
 | AbuseIPDB | `ABUSEIPDB_API_KEY` |
+| EmailRep | `EMAILREP_API_KEY` |
+| AlienVault OTX | `OTX_API_KEY` |
+| GreyNoise | `GREYNOISE_API_KEY` |
+| IPinfo | `IPINFO_API_KEY` |
+| SecurityTrails | `SECURITYTRAILS_API_KEY` |
+| GitHub (opcional, só rate limit) | `GITHUB_TOKEN` |
 
 Módulos locais ou sem chave continuam disponíveis conforme o tipo de alvo e a disponibilidade da ferramenta no container `workers`.
 
@@ -198,15 +205,15 @@ Também ajuste `CORS_ORIGINS` para a origem exata do frontend. Uma alternativa m
 
 ## Módulos e comportamento sem chave
 
-Categorias previstas:
+São 38 módulos no total. Categorias previstas:
 
-- **Username:** Maigret, Sherlock (`sherlock`), Sherlock — perfil Bellingcat (`sherlock_bellingcat`), Sherlock — perfil Hackers Arise (`sherlock_hackers_arise`), WhatsMyName
-- **E-mail:** Holehe, Have I Been Pwned, Intelligence X
-- **Domínio/DNS:** theHarvester, Subfinder, crt.sh, urlscan.io, Photon
-- **IP/infraestrutura:** Shodan, Censys, AbuseIPDB, VirusTotal
-- **Scan/vulnerabilidade:** Nuclei, TruffleHog, SpiderFoot
+- **Username:** Maigret, Sherlock (`sherlock`), Sherlock — perfil Bellingcat (`sherlock_bellingcat`), Sherlock — perfil Hackers Arise (`sherlock_hackers_arise`), WhatsMyName, GitHub (`github_profile`, sem chave; `GITHUB_TOKEN` opcional só aumenta o rate limit)
+- **E-mail:** Holehe, Have I Been Pwned, Intelligence X, Gravatar, EmailRep
+- **Domínio/DNS:** theHarvester, Subfinder, crt.sh, Cert Spotter, SecurityTrails, Assetfinder, Amass (passivo, desligado por padrão), Wayback Machine, gau (desligado por padrão), urlscan.io, Photon
+- **IP/infraestrutura:** Shodan, Censys, AbuseIPDB, VirusTotal, URLhaus, AlienVault OTX, GreyNoise, IPinfo
+- **Scan/vulnerabilidade:** Nuclei, httpx (probing HTTP ativo autorizado, desligado por padrão), TruffleHog, SpiderFoot
 - **Metadados:** ExifTool
-- **Blockchain:** Blockchair, Etherscan
+- **Blockchain:** Blockchair, Etherscan, Blockstream (somente Bitcoin)
 
 Os toggles `sherlock`, `sherlock_bellingcat` e `sherlock_hackers_arise` são separados na interface, mas usam a mesma instalação e o mesmo binário do `sherlock-project` oficial no container `workers`. Bellingcat e Hackers Arise são apenas perfis/configurações desse motor; não são ferramentas diferentes nem exigem instalação duplicada. Como os perfis podem encontrar os mesmos perfis públicos, resultados sobrepostos são deduplicados na apresentação/graph.
 
@@ -245,7 +252,7 @@ Resultados de vazamentos devem ser tratados como metadados de exposição. O pai
 Antes de executar um scan, confirme que:
 
 - o alvo é seu, da sua organização ou está dentro de um escopo autorizado;
-- módulos ativos, como Nuclei e crawling com Photon, estão permitidos nesse escopo;
+- módulos ativos, como Nuclei, probing com httpx e crawling com Photon, estão permitidos nesse escopo;
 - a coleta é proporcional à finalidade;
 - você não vai usar resultados para acessar contas, reutilizar credenciais ou expor dados pessoais de terceiros.
 
