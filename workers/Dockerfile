@@ -34,7 +34,7 @@ RUN apt-get update && \
       ca-certificates \
       git \
       libffi-dev \
-      libssl-dev && \
+      libssl-dev libxml2-dev libxslt1-dev zlib1g-dev && \
     rm -rf /var/lib/apt/lists/*
 
 # Dependências do backend/worker.
