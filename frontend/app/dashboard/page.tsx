@@ -381,7 +381,7 @@ export default function DashboardPage() {
     setNotice(null);
 
     if (!target.trim()) {
-      setError("Informe um alvo: username, e-mail, domínio, IP, URL ou carteira.");
+      setError("Informe um alvo: username, e-mail, domínio, IP, URL, carteira ou telefone (+55…).");
       return;
     }
     if (!authorized) {
@@ -698,7 +698,7 @@ export default function DashboardPage() {
                 value={target}
                 onChange={(event) => setTarget(event.target.value)}
                 className="field min-w-0 flex-1 px-5 py-4 font-mono text-base"
-                placeholder="username, e-mail, domínio, IP, URL ou carteira"
+                placeholder="username, e-mail, domínio, IP, URL, carteira ou telefone +55…"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
