@@ -72,6 +72,9 @@ class Settings:
             "greynoise": "GREYNOISE_API_KEY",
             "ipinfo": "IPINFO_API_KEY",
             "securitytrails": "SECURITYTRAILS_API_KEY",
+            "numverify": "NUMVERIFY_API_KEY",
+            "twilio_sid": "TWILIO_ACCOUNT_SID",
+            "twilio_token": "TWILIO_AUTH_TOKEN",
             # Opcional: só aumenta o rate limit do módulo github_profile.
             "github": "GITHUB_TOKEN",
         }
@@ -92,6 +95,7 @@ class Settings:
             "amass": "AMASS_BIN",
             "gau": "GAU_BIN",
             "httpx": "HTTPX_BIN",
+            "phoneinfoga": "PHONEINFOGA_BIN",
         }
         origins = tuple(
             origin.strip()

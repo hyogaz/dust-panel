@@ -11,6 +11,10 @@ DOMAIN_RE = re.compile(
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{2,64}$")
 ETH_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
 BTC_RE = re.compile(r"^(bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$")
+# E.164: "+" obrigatório, 8-15 dígitos; espaços/parênteses/hífens/pontos são
+# aceitos na entrada e removidos na normalização. Número puro sem "+" não é
+# phone (continua username), para não quebrar usernames numéricos.
+PHONE_RE = re.compile(r"^\+[0-9\s().-]{7,}$")
 
 
 def classify_target(raw: str) -> tuple[str, str]:
@@ -48,6 +52,11 @@ def classify_target(raw: str) -> tuple[str, str]:
             return "domain", domain.encode("idna").decode("ascii")
         except UnicodeError as exc:
             raise ValueError("invalid domain target") from exc
+
+    if PHONE_RE.fullmatch(target):
+        digits = re.sub(r"\D", "", target)
+        if 8 <= len(digits) <= 15 and not digits.startswith("0"):
+            return "phone", f"+{digits}"
 
     username = target.removeprefix("@")
     if USERNAME_RE.fullmatch(username):

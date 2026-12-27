@@ -52,6 +52,8 @@ _RATE_LIMITS = {
     "greynoise": 1.0,
     "ipinfo": 1.0,
     "securitytrails": 1.0,
+    "numverify": 1.0,
+    "twilio_lookup": 1.0,
 }
 _rate_locks: dict[str, asyncio.Lock] = {}
 _rate_last: dict[str, float] = {}
@@ -1730,6 +1732,124 @@ async def exiftool_adapter(target: str, target_type: str, settings: Settings) ->
     return _skipped("requires file upload")
 
 
+async def phoneinfoga_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    binary = _cli_or_skip("phoneinfoga", settings)
+    if isinstance(binary, ModuleResult):
+        return binary
+    # O ambiente do CLI é mínimo (sem chaves): os scanners autenticados do
+    # PhoneInfoga ficam desligados; Numverify/Twilio são módulos próprios.
+    code, stdout, _stderr = await _run_cli(
+        "phoneinfoga", settings, [binary, "scan", "-n", target]
+    )
+    metadata: dict[str, Any] = {}
+    fields = {
+        "country": ("country", "país", "pais"),
+        "carrier": ("carrier", "operadora"),
+        "line_type": ("line type", "type", "tipo de linha"),
+        "valid": ("valid", "válido", "valido"),
+        "international_format": ("international", "internacional"),
+        "local_format": ("local",),
+        "e164": ("e164",),
+        "location": ("location", "localização", "localizacao"),
+    }
+    entities: list[Entity] = []
+    for line in stdout.splitlines():
+        clean = re.sub(r"\x1b\[[0-9;]*m", "", line).strip(" \t-•*")
+        if ":" in clean:
+            label, _, value = clean.partition(":")
+            label_key = label.strip().lower()
+            value = value.strip()
+            for field, aliases in fields.items():
+                if value and label_key in aliases and field not in metadata:
+                    metadata[field] = value[:200]
+        for url in re.findall(r"https?://[^\s)\"]+", clean):
+            entities.append(
+                Entity(type="url", value=url, label=url, url=url, confidence=0.6,
+                       relation="search_link")
+            )
+    if code != 0 and not metadata and not entities:
+        return _failed(f"phoneinfoga exited with code {code}")
+    entities.insert(
+        0,
+        Entity(type="phone", value=target, confidence=0.85,
+               relation="phone_checked", metadata=metadata,
+               country=str(metadata.get("country") or "")),
+    )
+    return _completed(entities, settings)
+
+
+async def numverify_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if _missing_key("numverify", settings):
+        return _skipped("no API key")
+    status, data = await _http_json(
+        "numverify", settings, "GET", "https://apilayer.net/api/validate",
+        params={"access_key": settings.api_key("numverify"),
+                "number": target.lstrip("+"), "format": 1},
+    )
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("numverify", status)
+    if data.get("success") is False:
+        return _failed("numverify rejected the request")
+    valid = bool(data.get("valid"))
+    return _completed([
+        Entity(
+            type="phone", value=target, confidence=0.95,
+            severity="info" if valid else "medium",
+            relation="phone_checked",
+            metadata={
+                "valid": valid,
+                "country_name": data.get("country_name") or "",
+                "country_code": data.get("country_code") or "",
+                "country_prefix": data.get("country_prefix") or "",
+                "location": data.get("location") or "",
+                "carrier": data.get("carrier") or "",
+                "line_type": data.get("line_type") or "",
+                "international_format": data.get("international_format") or "",
+                "local_format": data.get("local_format") or "",
+            },
+            country=str(data.get("country_name") or ""),
+            city=str(data.get("location") or ""),
+        )
+    ], settings)
+
+
+async def twilio_lookup_adapter(target: str, target_type: str, settings: Settings) -> ModuleResult:
+    if _missing_key("twilio_lookup", settings):
+        return _skipped("no API key")
+    status, data = await _http_json(
+        "twilio_lookup", settings, "GET",
+        f"https://lookups.twilio.com/v2/PhoneNumbers/{quote(target, safe='')}",
+        params={"Fields": "line_type_intelligence"},
+        auth=(settings.api_key("twilio_sid"), settings.api_key("twilio_token")),
+    )
+    if status == 404:
+        return _completed([], settings)
+    if status != 200 or not isinstance(data, dict):
+        return _http_error("twilio_lookup", status)
+    line = data.get("line_type_intelligence") or {}
+    if not isinstance(line, dict):
+        line = {}
+    valid = bool(data.get("valid"))
+    return _completed([
+        Entity(
+            type="phone", value=target, confidence=0.95,
+            severity="info" if valid else "medium",
+            relation="phone_checked",
+            metadata={
+                "valid": valid,
+                "country_code": data.get("country_code") or "",
+                "national_format": data.get("national_format") or "",
+                "carrier": line.get("carrier_name") or "",
+                "line_type": line.get("type") or "",
+                "mobile_country_code": line.get("mobile_country_code") or "",
+                "mobile_network_code": line.get("mobile_network_code") or "",
+                "line_error_code": line.get("error_code"),
+            },
+            country=str(data.get("country_code") or ""),
+        )
+    ], settings)
+
+
 ADAPTERS: dict[str, Adapter] = {
     "maigret": maigret_adapter,
     "sherlock": sherlock_adapter,
@@ -1769,4 +1889,7 @@ ADAPTERS: dict[str, Adapter] = {
     "amass": amass_adapter,
     "gau": gau_adapter,
     "httpx": httpx_adapter,
+    "phoneinfoga": phoneinfoga_adapter,
+    "numverify": numverify_adapter,
+    "twilio_lookup": twilio_lookup_adapter,
 }
