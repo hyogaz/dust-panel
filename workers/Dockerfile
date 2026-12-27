@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # ---------------------------------------------------------------------------
 # Ferramentas Python em venvs isolados para evitar conflitos de dependências
 # ---------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS python-tools
+FROM python:3.14-slim-bookworm AS python-tools
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -76,7 +76,7 @@ RUN git clone --depth 1 https://github.com/laramies/theHarvester.git /opt/theHar
 # ---------------------------------------------------------------------------
 # Runtime enxuto, non-root
 # ---------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.14-slim-bookworm AS runtime
 
 LABEL org.opencontainers.image.title="Hyoga OSINT Dashboard workers" \
       org.opencontainers.image.description="Workers privados com CLIs OSINT para uso autorizado"
