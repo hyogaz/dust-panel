@@ -7,7 +7,7 @@ FROM golang:1.26-bookworm AS go-tools
 
 ARG SUBFINDER_VERSION=latest
 ARG NUCLEI_VERSION=latest
-ARG TRUFFLEHOG_VERSION=latest
+ARG TRUFFLEHOG_VERSION=v3.101.0
 
 ENV CGO_ENABLED=0 \
     GOFLAGS=-buildvcs=false \
@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go install "github.com/projectdiscovery/subfinder/v2/cmd/subfinder@${SUBFINDER_VERSION}" && \
     go install "github.com/projectdiscovery/nuclei/v3/cmd/nuclei@${NUCLEI_VERSION}" && \
-    go install "github.com/trufflesecurity/trufflehog/v3@${TRUFFLEHOG_VERSION}"
+    git clone --depth 1 --branch "${TRUFFLEHOG_VERSION}" https://github.com/trufflesecurity/trufflehog.git /tmp/trufflehog && cd /tmp/trufflehog && go build -o /go/bin/trufflehog .
 
 # ---------------------------------------------------------------------------
 # Ferramentas Python em venvs isolados para evitar conflitos de dependências
